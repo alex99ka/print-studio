@@ -403,7 +403,10 @@ def test_problem_reports_go_to_telegram_10_an_hour(client, monkeypatch):
     assert client.post("/gf/problem", headers=key, json={**body, "message": ""}).status_code == 422
     assert client.post("/gf/problem", headers=key, json=body).status_code == 200
     assert client.post("/fm/problem", headers=fm, json=body).status_code == 200
-    assert sent == ["🐞 Gift Factory 1.0.0 · GF-SLICE-3\nSlicer crashed", "🐞 Flag Maker 1.0.0 · GF-SLICE-3\nSlicer crashed"]
+    assert sent == ["🐞 GF-SLICE-3 Gift Factory 1.0.0: Slicer crashed.", "🐞 GF-SLICE-3 Flag Maker 1.0.0: Slicer crashed."]
+    # ERRORS.md: what failed and what to do reach Alex too (C-9).
+    client.post("/fm/problem", headers=fm, json={**body, "code": "FM-F1", "title": "Export failed", "todo": "Open the flag again."})
+    assert sent[-1] == "🐞 FM-F1 Flag Maker 1.0.0: Export failed. Slicer crashed. To do: Open the flag again."
     for _ in range(9):
         client.post("/gf/problem", headers=key, json=body)
     assert client.post("/gf/problem", headers=key, json=body).status_code == 429

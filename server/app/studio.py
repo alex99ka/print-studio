@@ -422,7 +422,7 @@ def problem(app: str, body: Problem) -> dict:
     """→ the builder's Telegram, at most 10 an hour per app (an app in a crash loop can't flood it)."""
     _limit(f"problem-{app}", 10)
     try:
-        telegram.send(f"🐞 {app} {body.version} · {body.code or 'no code'}\n{body.message}")
+        telegram.send(problem_line(app, body))
     except Exception:  # noqa: BLE001 - Telegram or the network down
         raise HTTPException(502, "Telegram did not take the report") from None
     return {"ok": True, "sent": telegram.configured()}

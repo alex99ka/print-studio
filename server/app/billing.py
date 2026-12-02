@@ -49,9 +49,10 @@ def bill_lines(requests: list[tuple[str, dict]], quotes: dict[str, dict], paid: 
     return lines
 
 
-def make_bill(cid: str, only: set[str] | None = None) -> tuple[str, dict, bool] | None:
+def make_bill(cid: str, only: set[str] | None = None, new: bool = True) -> tuple[str, dict, bool] | None:
     """The customer's open bill, made again only if what they owe changed (the old one is then
-    "replaced"). Returns (id, bill, new), or None when nothing is owed.
+    "replaced"). Returns (id, bill, new), or None when nothing is owed: then an open bill is closed
+    as "settled" (paid some other way), so it stops asking. [new] False: only that, never a new bill.
     [only]: a bill for these requests, for a receipt on a payment made before bills; the app marks
     it paid right away (payBill logs only what is still owed) and the open bill is left alone."""
     db = firebase.db()
@@ -70,6 +71,10 @@ def make_bill(cid: str, only: set[str] | None = None) -> tuple[str, dict, bool] 
         if b.get("lines") == lines:
             return bid, b, False
     if not lines:
+        for bid, _ in open_:
+            db.document(f"bills/{bid}").update({"state": "replaced", "settled": True})
+        return None
+    if not new:
         return None
     counter, ref = db.document("counters/bills"), db.collection("bills").document()
     now = datetime.now(jobs.ISRAEL)
@@ -107,13 +112,20 @@ def bill_now(cid: str, _: studio.User, past: Past | None = None) -> dict:
 
 
 def daily(today: date | None = None) -> int:
-    """09:00: empty the trash of bills older than 30 days; on the billing day, bill every
+    """09:00: empty the trash of bills older than 30 days and close open bills nothing is owed on any more;
+    once a month, from the billing day on (a Pi that was down that morning bills the next), bill every
     customer who owes (unless their monthly bill is off) and tell Alex how many are ready to send."""
     db, now = firebase.db(), datetime.now(timezone.utc)
     for d in db.collection("bills").where(filter=FieldFilter("deletedAt", "<", now - timedelta(days=TRASH_DAYS))).stream():
         d.reference.delete()
+    for cid in {(d.to_dict() or {}).get("customerId") for d in db.collection("bills").where(filter=FieldFilter("state", "==", "open")).stream()}:
+        if cid and db.document(f"customers/{cid}").get().exists:
+            make_bill(cid, new=False)
     today = today or datetime.now(jobs.ISRAEL).date()
-    if today.day != int(settings().get("day", 1)):
+    period, marker = f"{today:%Y-%m}", studio._data() / "billed_period"
+    # No marker yet (first run): a month whose billing day has passed counts as billed, so no surprise bills mid-month.
+    last = marker.read_text().strip() if marker.is_file() else (period if today.day > int(settings().get("day", 1)) else "")
+    if today.day < int(settings().get("day", 1)) or last == period:
         return 0
     names = []
     for d in db.collection("customers").stream():
@@ -121,6 +133,7 @@ def daily(today: date | None = None) -> int:
             continue
         if (made := make_bill(d.id)) and made[2]:
             names.append(made[1]["customerName"])
+    marker.write_text(period)
     if names:
         jobs.send_to(jobs.users(), "billing", f"🧾 {len(names)} דרישות תשלום מוכנות לשליחה", " · ".join(names)[:300], {"route": "/bills"})
     return len(names)
@@ -136,7 +149,7 @@ TEXT = {
            "ref": "נא לציין בהעברה: דרישה מס׳", "copy": "העתקה", "copied": "הועתק", "bit": "ביט", "paybox": "PayBox",
            "phone": "למספר", "pay_paybox": "תשלום ב-PayBox", "print": "הדפסה / שמירה כ-PDF", "thanks": "שולם, תודה רבה!",
            "receipt": "קבלה מס׳", "open_receipt": "לצפייה בקבלה", "after": "קבלה תישלח אליך לאחר התשלום.",
-           "replaced": "הדרישה הזו עודכנה, והקישור לדרישה החדשה נשלח אליך.", "gone": "הקישור הזה לא פעיל."},
+           "replaced": "הדרישה הזו עודכנה, והקישור לדרישה החדשה נשלח אליך.", "settled": "אין יתרה לתשלום בדרישה הזו. תודה!", "gone": "הקישור הזה לא פעיל."},
     "en": {"dir": "ltr", "title": "Payment request", "no": "No.", "date": "Date", "to": "To", "item": "Item", "qty": "Qty",
            "net": "Before VAT", "vat": "VAT", "total": "Total", "paid": "Paid", "due": "Due", "sum_net": "Total before VAT",
            "sum_total": "Total incl. VAT", "sum_paid": "Paid so far", "sum_due": "Balance due", "how": "How to pay",
@@ -144,7 +157,7 @@ TEXT = {
            "ref": "Please write in the transfer: request no.", "copy": "Copy", "copied": "Copied", "bit": "Bit", "paybox": "PayBox",
            "phone": "To", "pay_paybox": "Pay with PayBox", "print": "Print / save as PDF", "thanks": "Paid, thank you!",
            "receipt": "Receipt no.", "open_receipt": "View the receipt", "after": "A receipt will be sent to you after payment.",
-           "replaced": "This request was updated; the link to the new one was sent to you.", "gone": "This link is not active."},
+           "replaced": "This request was updated; the link to the new one was sent to you.", "settled": "Nothing is left to pay on this request. Thank you!", "gone": "This link is not active."},
 }
 
 STYLE = """
@@ -230,8 +243,8 @@ def bill_html(b: dict, s: dict) -> str:
                   + "</div>")
         pay = ""
     else:
-        status = f'<div class="banner">{t["replaced"]}</div>' if b.get("state") == "replaced" else ""
-        pay = (f'<h2>{t["how"]}</h2><div class="ways">{"".join(ways)}</div>' if ways else "") + f'<p class="note muted">{t["after"]}</p>'
+        status = f'<div class="banner">{t["settled" if b.get("settled") else "replaced"]}</div>' if b.get("state") == "replaced" else ""
+        pay = "" if b.get("settled") else (f'<h2>{t["how"]}</h2><div class="ways">{"".join(ways)}</div>' if ways else "") + f'<p class="note muted">{t["after"]}</p>'
     biz = e(s.get("businessName")) or "Print Studio"
     return f"""<!doctype html><html lang="{'en' if t['dir'] == 'ltr' else 'he'}" dir="{t['dir']}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">

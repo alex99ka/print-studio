@@ -492,7 +492,11 @@ def test_bill_made_once_replaced_when_owed_changes_and_trash_empties(client, db,
     assert billing.daily(datetime(2026, 12, 1).date()) == 0 and pushes == []
     db.document("payments/p2").set({"requestId": "r1", "customerId": "c1", "amount": 1000})
     db.document("customers/c2").update({"billing": False})
-    assert billing.daily(datetime(2026, 12, 1).date()) == 1 and pushes[0][0] == "billing"
+    assert billing.daily(datetime(2026, 12, 1).date()) == 0  # once a month: December is billed
+    assert billing.daily(datetime(2027, 1, 1).date()) == 1 and pushes[0][0] == "billing"
+    # The Pi was down on February's billing day: the next morning bills, and only once.
+    db.document("payments/p3").set({"requestId": "r1", "customerId": "c1", "amount": 1000})
+    assert billing.daily(datetime(2027, 2, 3).date()) == 1 and billing.daily(datetime(2027, 2, 4).date()) == 0
     # In the trash: the link stops working; after 30 days the bill is gone.
     db.document(f"bills/{first['id']}").update({"deletedAt": datetime(2026, 1, 1, tzinfo=timezone.utc)})
     assert client.get(f"/b/{first['token']}").status_code == 404
@@ -503,6 +507,21 @@ def test_bill_made_once_replaced_when_owed_changes_and_trash_empties(client, db,
     b = db.document(f"bills/{past['id']}").get().to_dict()
     assert b["past"] is True and b["lines"][0]["total"] == 20000 and b["state"] == "open"
     assert client.post("/studio/customers/c1/bill", json={"requestIds": ["nope"]}).status_code == 400
+
+
+def test_a_bill_paid_another_way_stops_asking(client, db, pushes):
+    """Paid in full outside the bill (a payment logged on the order): the next morning the bill closes,
+    leaves the portal and its page says nothing is left to pay."""
+    db.document("quotes/q1").set({"requestId": "r1", "customerId": "c1", "unit": 10000, "qty": 2, "vatPercent": 0})
+    db.document("requests/r1").update({"status": "delivered", "quoteId": "q1"})
+    made = client.post("/studio/customers/c1/bill").json()
+    db.document("payments/p1").set({"requestId": "r1", "customerId": "c1", "amount": 20000})
+    assert billing.daily(datetime(2026, 12, 15).date()) == 0  # not the billing day
+    b = db.document(f"bills/{made['id']}").get().to_dict()
+    assert (b["state"], b["settled"]) == ("replaced", True)
+    page = client.get(f"/b/{made['token']}").text
+    assert billing.TEXT["he"]["settled"] in page and billing.TEXT["he"]["after"] not in page
+    assert client.post("/studio/customers/c1/bill").status_code == 409
 
 
 def test_regular_customer_area_needs_google_and_lists_bills(db, monkeypatch):
