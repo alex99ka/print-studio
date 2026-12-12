@@ -239,19 +239,24 @@ def test_release_announced_once_prereleases_to_early_users_only(monkeypatch):
     monkeypatch.setattr(jobs, "send_to", lambda people, kind, title, *a, **k: sends.append((title, [u for u, _ in people])))
 
     state = {}
-    jobs.new_release(state)  # first run only learns what exists
+
+    def check():
+        state.pop("releases_checked", None)  # skip the 10-minute wait
+        jobs.new_release(state)
+
+    check()  # first run only learns what exists
     assert sends == []
     releases.insert(0, {"tag_name": "1.4.0", "prerelease": True})
-    jobs.new_release(state)
-    jobs.new_release(state)  # nothing new: no repeat
+    check()
+    check()  # nothing new: no repeat
     assert sends == [("גרסה 1.4.0 של האפליקציה", ["a"])]
     releases[0]["prerelease"] = False  # promoted: everyone hears about it
-    jobs.new_release(state)
+    check()
     assert sends[-1] == ("גרסה 1.4.0 של האפליקציה", ["a", "v"])
     # After the first answer every check is conditional: a 304 is free and changes nothing.
     assert asked[0] is None and set(asked[1:]) == {'"v1"'}
     Res.status_code = 304
-    jobs.new_release(state)
+    check()
     assert sends[-1] == ("גרסה 1.4.0 של האפליקציה", ["a", "v"]) and len(sends) == 2
 
 
@@ -344,3 +349,20 @@ def test_portal_bill_links_keep_the_server_prefix():
     assert re.sub(pattern, "", "/print-studio/p/" + "t" * 22) == "/print-studio"
     assert re.sub(pattern, "", "/p/" + "t" * 22) == ""
     assert "href: b.url" not in html and html.count("href: root + b.url") == 2
+
+
+def test_github_limit_is_quiet_and_checked_every_10_minutes(monkeypatch):
+    calls = []
+
+    class Limited:
+        status_code, headers = 403, {"X-RateLimit-Remaining": "0"}
+
+    monkeypatch.setenv("GITHUB_REPO", "alex99ka/print-studio")
+    monkeypatch.setattr(jobs.requests, "get", lambda *a, **k: calls.append(1) or Limited())
+    state = {}
+    jobs.new_release(state)  # GitHub's hourly limit: no exception, so no Telegram alert
+    jobs.new_release(state)  # a minute later: not asked again
+    assert len(calls) == 1
+    state["releases_checked"] -= 600
+    jobs.new_release(state)
+    assert len(calls) == 2

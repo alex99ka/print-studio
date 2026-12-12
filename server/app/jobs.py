@@ -113,7 +113,12 @@ def seen(uid: str, token: str = "", platform: str = "") -> int:
 def new_release(state: dict) -> None:
     # GitHub allows a home connection 60 unsigned calls an hour, shared with the
     # phones' own update checks. Asking "changed since this ETag?" costs nothing
-    # when the answer is 304, so polling every minute no longer uses them up.
+    # when the answer is 304, but only for signed calls: unsigned 304s still count,
+    # so ask every 10 minutes and treat GitHub's limit as "try later", not a failure.
+    now = datetime.now(timezone.utc).timestamp()
+    if now - state.get("releases_checked", 0) < 600:
+        return
+    state["releases_checked"] = now
     headers = {"Accept": "application/vnd.github+json"}
     if state.get("releases_etag"):
         headers["If-None-Match"] = state["releases_etag"]
@@ -122,7 +127,7 @@ def new_release(state: dict) -> None:
         headers=headers,
         timeout=20,
     )
-    if r.status_code == 304:
+    if r.status_code == 304 or (r.status_code in (403, 429) and r.headers.get("X-RateLimit-Remaining") == "0"):
         return
     r.raise_for_status()
     state["releases_etag"] = r.headers.get("ETag", "")
