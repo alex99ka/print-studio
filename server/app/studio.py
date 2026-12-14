@@ -27,9 +27,10 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from firebase_admin import firestore
 from google.cloud.firestore_v1 import FieldFilter
@@ -700,9 +701,29 @@ def _mine(cid: str, collection: str) -> list[tuple[str, dict]]:
     return [(d.id, d.to_dict() or {}) for d in docs]
 
 
+# The app's "תצוגת לקוח": Alex is signed in there already, so the browser gets no Google screen. The app
+# asks for a pass for this one link and opens it; the page swaps it for the "studio" cookie.
+PASS_SECONDS = 120
+
+
+@router.post("/studio/pass/{token}")
+def studio_pass(token: str, _: User) -> dict:
+    _find(token)
+    exp = int(time.time()) + PASS_SECONDS
+    return {"pass": f"{exp}.{_sign(token, 'pass', exp)}"}
+
+
 @router.get("/p/{token}", response_class=HTMLResponse)
-def portal_page(token: str) -> HTMLResponse:
+def portal_page(token: str, studio: str = "", preview: str = "") -> Response:
     """The page asks for its data itself and says so when the link is dead."""
+    if studio:
+        exp, _, sig = studio.partition(".")
+        # Relative, so the Funnel's prefix stays; the pass leaves the address bar. A stale one just signs nobody in.
+        out = RedirectResponse(token + ("?" + urlencode({"preview": preview}) if preview else ""), 303)
+        if exp.isdigit() and int(exp) >= time.time() and hmac.compare_digest(sig.encode(), _sign(token, "pass", int(exp)).encode()):
+            until = int(time.time()) + VISIT_HOURS * 3600
+            out.set_cookie("ps", f"studio.{until}.{_sign(token, 'studio', until)}", httponly=True, secure=True, samesite="lax")
+        return out
     return HTMLResponse(
         (STATIC / "portal.html").read_text(encoding="utf-8"),
         headers={

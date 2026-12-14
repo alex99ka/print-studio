@@ -165,10 +165,16 @@ Future<void> copyPortalLink(BuildContext context, Doc customer) async {
 
 /// The portal as the customer sees it; a draft through ?preview=, which only
 /// the studio knows.
-Future<void> previewInBrowser(BuildContext context, Selection s) => _guard(context, 'התצוגה לא נפתחה', () {
+Future<void> previewInBrowser(BuildContext context, Selection s) => _guard(context, 'התצוגה לא נפתחה', () async {
       final v = s.version;
       final draft = v != null && v.data()?['state'] == 'draft';
-      return _open(Uri.parse('${portalUrl(s.token, preview: draft ? v.id : null)}#r=${s.request.id}'));
+      var url = Uri.parse('${portalUrl(s.token, preview: draft ? v.id : null)}#r=${s.request.id}');
+      // A sign-in link would ask Alex for Google: the server gives the app a short-lived pass instead.
+      if (signsIn(s.customer?.data())) {
+        final pass = (await server('POST', '/studio/pass/${s.token}'))['pass'] as String;
+        url = url.replace(queryParameters: {...url.queryParameters, 'studio': pass});
+      }
+      await _open(url);
     });
 
 /// The approved version's 3MF (else the one on screen) into Bambu Studio on

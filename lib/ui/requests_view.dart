@@ -242,7 +242,6 @@ class RequestList extends StatefulWidget {
 
 class _RequestListState extends State<RequestList> {
   final _requests = requestsRef.orderBy('updatedAt', descending: true).snapshots();
-  final _customers = customersRef.snapshots();
   String? _filter = 'active'; // 'active' (not paid or cancelled), a status, 'reply', or null for all
   String _query = '', _sort = 'updated';
   static const _sorts = {'updated': 'עודכן לאחרונה', 'created': 'נפתח לאחרונה', 'customer': 'לפי לקוח'};
@@ -296,8 +295,6 @@ class _RequestListState extends State<RequestList> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _customers,
-        builder: (context, cs) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _requests,
           builder: (context, snap) {
             if (snap.hasError) {
@@ -309,7 +306,6 @@ class _RequestListState extends State<RequestList> {
             }
             if (!snap.hasData) return const SkeletonList();
             final all = snap.data!.docs;
-            final tokens = {for (final c in cs.data?.docs ?? const <Doc>[]) c.id: '${c.data()?['portalToken'] ?? ''}'};
             final waiting = all.where((d) => d['status'] == 'waiting');
             updateHomeWidgets(open: waiting.length, titles: [for (final d in waiting.take(3)) '${d['title']}']);
             final q = _query.trim().toLowerCase();
@@ -344,7 +340,6 @@ class _RequestListState extends State<RequestList> {
             ];
             Widget row(QueryDocumentSnapshot<Map<String, dynamic>> d) => _RequestRow(
                   d,
-                  token: tokens[d['customerId']] ?? '',
                   selected: widget.selected == d.id,
                   onTap: () => widget.onOpen(d.id),
                   onMenu: () => _menu(d),
@@ -396,14 +391,12 @@ class _RequestListState extends State<RequestList> {
               ),
             );
           },
-        ),
       );
 }
 
 class _RequestRow extends StatelessWidget {
-  const _RequestRow(this.d, {required this.token, required this.selected, required this.onTap, required this.onMenu});
+  const _RequestRow(this.d, {required this.selected, required this.onTap, required this.onMenu});
   final QueryDocumentSnapshot<Map<String, dynamic>> d;
-  final String token;
   final bool selected;
   final VoidCallback onTap, onMenu;
 
@@ -435,8 +428,8 @@ class _RequestRow extends StatelessWidget {
                   border: shown == null && versions == 0 ? Border.all(color: s.line, width: 1.5) : null,
                   borderRadius: BorderRadius.circular(8)),
               clipBehavior: Clip.antiAlias,
-              child: shown != null && token.isNotEmpty && hasServer
-                  ? Image.network(fileUrl(token, shown, 'preview.png'),
+              child: shown != null && hasServer
+                  ? Image(image: StudioImage(shown, 'preview.png'),
                       fit: BoxFit.contain, errorBuilder: (_, _, _) => _Initials('${r['customerName'] ?? r['title']}'))
                   : versions > 0
                       ? Stack(alignment: Alignment.center, children: [
@@ -569,7 +562,6 @@ class _RequestDetailState extends State<RequestDetail> {
 
     final s = context.studio;
     final pinned = {for (final (i, c) in comments.where((c) => c['pin'] != null).indexed) c.id: i + 1};
-    final token = '${customer?.data()?['portalToken'] ?? ''}';
     final open = r['status'] == 'draft' || r['status'] == 'waiting';
     final quote = quotes.where((q) => q.id == r['quoteId']).firstOrNull;
     final views = [
@@ -742,7 +734,7 @@ class _RequestDetailState extends State<RequestDetail> {
                 ),
             ]),
             const SizedBox(height: 12),
-            if (view != null && token.isNotEmpty && hasServer) ...[
+            if (view != null && hasServer) ...[
               if (views.length > 1)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -761,7 +753,7 @@ class _RequestDetailState extends State<RequestDetail> {
                 SizedBox(
                   height: 480,
                   child: SingleChildScrollView(
-                    child: Image.network(fileUrl(token, version!.id, view.$2),
+                    child: Image(image: StudioImage(version!.id, view.$2),
                         width: double.infinity,
                         fit: BoxFit.fitWidth,
                         errorBuilder: (_, _, _) => Icon(Icons.broken_image_outlined, color: s.muted)),
@@ -772,7 +764,7 @@ class _RequestDetailState extends State<RequestDetail> {
                   height: 320,
                   child: PinnedPreview(
                     key: ValueKey('${version!.id}/${view.$1}/$_focus'),
-                    url: fileUrl(token, version.id, view.$2),
+                    image: StudioImage(version.id, view.$2),
                     cols: sheet.$1,
                     rows: sheet.$2,
                     turns: sheet.$3,
@@ -1277,8 +1269,8 @@ class _Comment extends StatelessWidget {
 /// and a pin shows only on the tile it was placed on.
 class PinnedPreview extends StatefulWidget {
   const PinnedPreview(
-      {super.key, required this.url, required this.pins, this.cols = 1, this.rows = 1, this.turns = 1, this.frame = 0});
-  final String url;
+      {super.key, required this.image, required this.pins, this.cols = 1, this.rows = 1, this.turns = 1, this.frame = 0});
+  final ImageProvider image;
   final int cols, rows, turns;
   final int frame;
   final List<(Offset, String, int)> pins;
@@ -1310,7 +1302,7 @@ class _PinnedPreviewState extends State<PinnedPreview> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _stream ??= NetworkImage(widget.url).resolve(createLocalImageConfiguration(context))..addListener(_listener);
+    _stream ??= widget.image.resolve(createLocalImageConfiguration(context))..addListener(_listener);
   }
 
   @override

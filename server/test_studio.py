@@ -556,6 +556,20 @@ def test_regular_customer_area_needs_google_and_lists_bills(db, monkeypatch):
     assert [(b["number"], b["due"]) for b in TestClient(main.app).get(f"/p/{TOKEN_B}/data").json()["bills"]] == [(1003, 5000)]
 
 
+def test_the_studio_pass_opens_a_sign_in_link_without_google(client, db):
+    db.document("customers/c1").update({"returning": True})
+    browser = TestClient(main.app, base_url="https://testserver")
+    assert browser.get(f"/p/{TOKEN_A}/data").status_code == 401
+    pas = client.post(f"/studio/pass/{TOKEN_A}").json()["pass"]
+    other = client.post(f"/studio/pass/{TOKEN_B}").json()["pass"]
+    for bad in (other, "1." + pas.split(".")[1], "x", "9999999999.é"):
+        browser.get(f"/p/{TOKEN_A}?studio={bad}", follow_redirects=False)
+        assert browser.get(f"/p/{TOKEN_A}/data").status_code == 401
+    r = browser.get(f"/p/{TOKEN_A}?studio={pas}&preview=v1", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"{TOKEN_A}?preview=v1"
+    assert browser.get(f"/p/{TOKEN_A}/data").status_code == 200
+
+
 def test_e2e_bill_from_delivery_to_receipt(client, db, monkeypatch):
     """End to end, through the real routes: a delivered order with a part paid → the bill → its page → the
     regular customer's portal → the receipt (written as the app's payBill does) → paid everywhere → trash."""

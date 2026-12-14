@@ -1,10 +1,13 @@
-import 'dart:convert';
+import 'dart:async';
+import 'dart:convert' hide Codec;
 import 'dart:math';
-import 'dart:typed_data';
+import 'dart:ui' show Codec, ImmutableBuffer;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
@@ -222,9 +225,35 @@ Future<Uint8List> _download(String path) async {
   return res.bodyBytes;
 }
 
-/// Pictures and 3D views only (the client's link serves nothing else).
-String fileUrl(String token, String versionId, String name) =>
-    '${AppConfig.serverUrl}/p/$token/f/$versionId/$name';
+/// A version's picture for the app's own screens. Not through the client's link: a sign-in customer's link
+/// answers 401 without their cookie. Flutter's image cache keeps it (a version's files never change).
+@immutable
+class StudioImage extends ImageProvider<StudioImage> {
+  const StudioImage(this.versionId, this.name);
+  final String versionId, name;
+
+  @override
+  Future<StudioImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(StudioImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: _load(key, decode), scale: 1);
+
+  Future<Codec> _load(StudioImage key, ImageDecoderCallback decode) async {
+    try {
+      return await decode(await ImmutableBuffer.fromUint8List(await studioFile(versionId, name)));
+    } catch (_) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key)); // try again next time
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) => other is StudioImage && other.versionId == versionId && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(versionId, name);
+}
 
 /// wa.me wants the number in international form: 052-123-4567 → 972521234567.
 Uri whatsapp(String phone, String text) {
