@@ -1,7 +1,7 @@
 name: print_studio
 description: "The make-an-app starter: sign-in, updates, walkthrough, errors, release."
 publish_to: 'none'
-version: 0.7.9+36
+version: 0.7.10+37
 
 environment:
   sdk: ^3.13.3
