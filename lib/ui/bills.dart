@@ -197,7 +197,7 @@ class _BillsSectionState extends State<BillsSection> {
             title: const Text('דרישת תשלום חודשית'),
             subtitle: const Text('ביום החיוב (בהגדרות), על כל מה שמוכן או נמסר ולא שולם'),
             value: monthly,
-            onChanged: (v) => c.reference.update({'billing': v}),
+            onChanged: (v) => edit('דרישת תשלום חודשית', c, {'billing': v}),
           ),
           if (snap.hasError) Text(errorText(snap.error!, 'טעינת הדרישות נכשלה')),
           for (final b in live) BillTile(b),

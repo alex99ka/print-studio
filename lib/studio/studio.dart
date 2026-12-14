@@ -10,6 +10,9 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import '../core/errors.dart';
 import '../core/server.dart';
+import 'undo.dart';
+
+export 'undo.dart';
 
 /// Print Studio's records. The app writes customers, requests, quotes, its
 /// own comments and publishing (checked by firestore.rules); the Pi writes
@@ -373,8 +376,8 @@ int spinGridOf(Map<String, dynamic>? version) => (version?['spinGrid'] as num?)?
 }
 
 /// A client comment marked handled, or open again.
-Future<void> setHandled(DocumentReference<Map<String, dynamic>> comment, bool done) =>
-    comment.update({'done': done, 'doneAt': done ? FieldValue.serverTimestamp() : null});
+Future<void> setHandled(Doc comment, bool done) =>
+    edit(done ? 'סימון הערה כטופלה' : 'פתיחת הערה מחדש', comment, {'done': done, 'doneAt': done ? FieldValue.serverTimestamp() : null});
 
 Future<void> reply(Doc request, Doc version, String text) {
   final b = _db.batch()
@@ -395,9 +398,12 @@ Future<void> reply(Doc request, Doc version, String text) {
 /// Money received for a request; [at] is the day it came in. Never edited: deleted and entered again.
 /// [markPaid] also sets the status to שולם, in the same write, so the two never disagree.
 Future<void> addPayment(Doc request,
-        {required int amount, required String method, required DateTime at, String note = '', bool markPaid = false}) =>
-    (_db.batch()
-          ..set(paymentsRef.doc(), {
+    {required int amount, required String method, required DateTime at, String note = '', bool markPaid = false}) async {
+  final payment = paymentsRef.doc();
+  final status = {if (markPaid) 'status': 'paid', 'updatedAt': FieldValue.serverTimestamp()};
+  final statusBefore = valuesBefore(request.data(), status);
+  Future<void> add() => (_db.batch()
+        ..set(payment, {
             'requestId': request.id,
             'customerId': request.data()?['customerId'],
             'amount': amount,
@@ -406,27 +412,35 @@ Future<void> addPayment(Doc request,
             'at': Timestamp.fromDate(at),
             'createdAt': FieldValue.serverTimestamp(),
           })
-          ..update(request.reference,
-              {if (markPaid) 'status': 'paid', 'updatedAt': FieldValue.serverTimestamp()}))
-        .commit();
+        ..update(request.reference, status))
+      .commit();
+  await add();
+  UndoStack.instance.push(UndoStep(
+      'תשלום של ${shekel(amount)}',
+      () => (_db.batch()
+            ..delete(payment)
+            ..update(request.reference, statusBefore))
+          .commit(),
+      add));
+}
 
 /// A payment that clears what a delivered request still owed moves it to שולם by itself.
 bool settles({required String status, required int left, required int amount}) =>
     status == 'delivered' && left > 0 && amount >= left;
 
 Future<void> setNotes(Doc request, String notes) =>
-    request.reference.update({'notes': notes.trim(), 'updatedAt': FieldValue.serverTimestamp()});
+    edit('עריכת הערות', request, {'notes': notes.trim(), 'updatedAt': FieldValue.serverTimestamp()});
 
 /// [day] null clears it.
-Future<void> setDeadline(Doc request, DateTime? day) => request.reference
-    .update({'deadline': day == null ? null : isoDate(day), 'updatedAt': FieldValue.serverTimestamp()});
+Future<void> setDeadline(Doc request, DateTime? day) =>
+    edit('תאריך יעד', request, {'deadline': day == null ? null : isoDate(day), 'updatedAt': FieldValue.serverTimestamp()});
 
 /// B4: the shop product the request is for (its slug), or none. Gift Factory opens that model.
 Future<void> setGift(Doc request, String? slug) =>
-    request.reference.update({'gift': slug, 'updatedAt': FieldValue.serverTimestamp()});
+    edit('מוצר מהאתר', request, {'gift': slug, 'updatedAt': FieldValue.serverTimestamp()});
 
 Future<void> setStatus(Doc request, String status) =>
-    request.reference.update({'status': status, 'updatedAt': FieldValue.serverTimestamp()});
+    edit('שינוי סטטוס', request, {'status': status, 'updatedAt': FieldValue.serverTimestamp()});
 
 // --- the Pi -------------------------------------------------------------------------
 

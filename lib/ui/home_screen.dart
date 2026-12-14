@@ -20,6 +20,7 @@ import 'schedule_page.dart';
 import 'settings_page.dart';
 import 'studio_actions.dart';
 import 'theme.dart';
+import 'undo_controls.dart';
 import 'update_banner.dart';
 import 'website_view.dart';
 
@@ -131,7 +132,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = context.studio;
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
+    return UndoKeys(
+        child: Scaffold(
       body: Column(children: [
         Container(
           color: s.bar,
@@ -144,6 +146,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 10),
               Text(AppConfig.name, style: TextStyle(color: s.barInk, fontWeight: FontWeight.w700, fontSize: 16)),
               const Spacer(),
+              UndoButtons(color: s.barInk),
+              const SizedBox(width: 8),
             ]),
           ),
         ),
@@ -176,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
       ]),
-    );
+    ));
   }
 
   Widget _tabButton(int i, String label) {

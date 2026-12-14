@@ -210,7 +210,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
           messenger.showSnackBar(SnackBar(content: Text('${_photos.length} תמונות לוגו נשמרו')));
         }
       } else {
-        await c.reference.update({'name': _name.text.trim(), 'phone': _phone.text.trim(), 'lang': _lang, 'kind': _kind, 'returning': _returning});
+        await edit('פרטי לקוח', c, {'name': _name.text.trim(), 'phone': _phone.text.trim(), 'lang': _lang, 'kind': _kind, 'returning': _returning});
       }
     } catch (e) {
       showError(messenger, e, 'שמירת הלקוח נכשלה');

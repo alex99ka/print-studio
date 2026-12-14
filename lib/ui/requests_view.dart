@@ -273,7 +273,7 @@ class _RequestListState extends State<RequestList> {
         ),
       );
       if (title != null && title.trim().isNotEmpty) {
-        d.reference.update({'title': title.trim()}).catchError((Object e) => showError(messenger, e, 'השמירה נכשלה'));
+        edit('שינוי שם', d, {'title': title.trim()}).catchError((Object e) => showError(messenger, e, 'השמירה נכשלה'));
       }
     } else if (choice == 'delete') {
       // Not undoable: the versions, files, quotes and comments go too, so ask.
@@ -1188,7 +1188,7 @@ class _Payment extends StatelessWidget {
               ],
             ),
           );
-          if (yes == true) p.reference.delete().catchError((Object e) => showError(messenger, e, 'המחיקה נכשלה'));
+          if (yes == true) deleteUndoable('מחיקת תשלום', p).catchError((Object e) => showError(messenger, e, 'המחיקה נכשלה'));
         },
       ),
     ]);
@@ -1261,7 +1261,7 @@ class _Comment extends StatelessWidget {
           IconButton(
             tooltip: done ? 'פתיחה מחדש' : 'סימון כטופל',
             icon: Icon(done ? Icons.check_circle : Icons.radio_button_unchecked, color: done ? s.okInk : s.muted),
-            onPressed: () => setHandled(c.reference, !done).catchError((Object e) {
+            onPressed: () => setHandled(c, !done).catchError((Object e) {
               if (context.mounted) showError(ScaffoldMessenger.of(context), e, 'הסימון נכשל');
             }),
           ),
