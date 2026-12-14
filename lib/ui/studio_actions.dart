@@ -204,9 +204,10 @@ Future<void> openFlagMaker(BuildContext context, Selection s) async {
         messenger.showSnackBar(SnackBar(content: Text('ה-Flag Maker נפתח על גרסה ${v.data()?['n']}')));
       }
     } else {
-      final names = namesFrom(s.title);
+      // A general microphone's title is a project name, not names for the flag.
+      final names = s.r['mic'] == 'general' ? const <String>[] : namesFrom(s.title);
       if (await newInFlagMaker(s.request.id, names)) {
-        messenger.showSnackBar(SnackBar(content: Text('ה-Flag Maker נפתח עם השמות: ${names.join(', ')}')));
+        messenger.showSnackBar(SnackBar(content: Text(names.isEmpty ? 'ה-Flag Maker נפתח על "${s.title}"' : 'ה-Flag Maker נפתח עם השמות: ${names.join(', ')}')));
       }
     }
   } catch (e) {
@@ -262,6 +263,30 @@ Future<String?> newRequest(BuildContext context,
       builder: (_) => NewRequestDialog(customer: customer, qty: qty, notes: notes, deadline: deadline, gift: gift, design: design));
   if (id != null && context.mounted) say(context, 'הבקשה נוצרה. עכשיו מייצאים אליה עיצוב מה-Flag Maker');
   return id;
+}
+
+/// Alex's own notes on a request, editable after it was made.
+Future<void> editNotes(BuildContext context, Doc request) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final c = TextEditingController(text: '${request.data()?['notes'] ?? ''}');
+  final notes = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: const Text('הערות (רק אצלך)'),
+      content: SizedBox(width: 420, child: TextField(controller: c, autofocus: true, minLines: 3, maxLines: 8)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ביטול')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('שמירה')),
+      ],
+    ),
+  );
+  if (notes == null) return;
+  try {
+    await setNotes(request, notes);
+  } catch (e) {
+    showError(messenger, e, 'השמירה נכשלה');
+  }
 }
 
 /// The calendar; the Pi reminds when printing must start (print days left + 2), the day

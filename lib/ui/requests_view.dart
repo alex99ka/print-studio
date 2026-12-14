@@ -670,7 +670,7 @@ class _RequestDetailState extends State<RequestDetail> {
           ]),
         ),
       ]),
-      Text('${r['customerName'] ?? ''} · ${r['qty'] ?? 1} יחידות', style: TextStyle(color: s.muted)),
+      Text('${r['customerName'] ?? ''} · ${r['qty'] ?? 1} יחידות${micKinds[r['mic']] == null ? '' : ' · מיקרופון ${micKinds[r['mic']]}'}', style: TextStyle(color: s.muted)),
       const SizedBox(height: 12),
       StatusSteps('${r['status']}', onTap: change),
       if (next != null) ...[
@@ -709,6 +709,11 @@ class _RequestDetailState extends State<RequestDetail> {
         label: Text(r['gift'] == null ? 'מוצר מהאתר (לא חובה)' : 'מוצר: ${r['gift']}'),
       ),
       if ('${r['notes'] ?? ''}'.isNotEmpty) Text('הערות: ${r['notes']}', style: TextStyle(color: s.muted)),
+      TextButton.icon(
+        onPressed: () => editNotes(context, request),
+        icon: const Icon(Icons.edit_note_outlined),
+        label: Text('${r['notes'] ?? ''}'.isEmpty ? 'הוספת הערה' : 'עריכת הערות'),
+      ),
     ]);
 
     final preview = Card(

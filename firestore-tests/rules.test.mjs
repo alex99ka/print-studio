@@ -102,6 +102,8 @@ test('customers: shape, and a portal token long enough not to guess', async () =
 
 test("requests: created as drafts, approval fields are the server's", async () => {
   await assertSucceeds(addDoc(collection(db(ALEX), 'requests'), request));
+  await assertSucceeds(addDoc(collection(db(ALEX), 'requests'), { ...request, mic: 'interview' }));
+  await assertFails(addDoc(collection(db(ALEX), 'requests'), { ...request, mic: 'other' }));
   await assertFails(addDoc(collection(db(ALEX), 'requests'), { ...request, status: 'approved' }));
   await assertFails(addDoc(collection(db(ALEX), 'requests'), { ...request, latestVersion: 3 }));
   await assertFails(addDoc(collection(db(ALEX), 'requests'), { ...request, qty: 0 }));

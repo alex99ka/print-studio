@@ -82,7 +82,8 @@ service cloud.firestore {
       allow read: if allowed();
       allow create: if allowed()
         && request.resource.data.keys().hasOnly(['customerId', 'customerName', 'title', 'qty', 'notes', 'status',
-             'latestVersion', 'createdAt', 'updatedAt', 'deadline', 'gift', 'design'])
+             'latestVersion', 'createdAt', 'updatedAt', 'deadline', 'gift', 'design', 'mic'])
+        && (!('mic' in request.resource.data) || request.resource.data.mic in ['general', 'interview'])
         && deadlineOk(request.resource.data) && giftOk(request.resource.data)
         // C-12: the website editor's choice, copied from the lead; the server checks it fully (giftfactory.design).
         && (!('design' in request.resource.data) || (request.resource.data.design is map

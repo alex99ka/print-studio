@@ -266,6 +266,9 @@ String inviteMessage(String customerName, String url, {String lang = 'he'}) => l
 /// A customer's kind: what they order.
 const customerKinds = {'mic': 'מיקרופון', 'gift': 'מתנות'};
 
+/// A microphone request's kind: a general one has a project name, an interview one the names on the flag.
+const micKinds = {'general': 'כללי', 'interview': 'Interview'};
+
 Future<DocumentReference<Map<String, dynamic>>> addCustomer(
         {required String name, required String phone, required String lang, required String kind, bool returning = false}) =>
     customersRef.add({
@@ -283,7 +286,7 @@ Future<void> replacePortalLink(Doc customer) =>
     customer.reference.update({'portalToken': newPortalToken()});
 
 Future<String> addRequest(
-    {required Doc customer, required String title, required int qty, String notes = '', DateTime? deadline, String? gift, Map<String, dynamic>? design}) async {
+    {required Doc customer, required String title, required int qty, String notes = '', DateTime? deadline, String? gift, Map<String, dynamic>? design, String? mic}) async {
   final ref = await requestsRef.add({
     'customerId': customer.id,
     'customerName': customer.data()?['name'] ?? '',
@@ -293,6 +296,7 @@ Future<String> addRequest(
     if (deadline != null) 'deadline': isoDate(deadline),
     'gift': ?gift,
     'design': ?design,
+    'mic': ?mic,
     'status': 'draft',
     'latestVersion': 0,
     'createdAt': FieldValue.serverTimestamp(),
@@ -409,6 +413,9 @@ Future<void> addPayment(Doc request,
 /// A payment that clears what a delivered request still owed moves it to שולם by itself.
 bool settles({required String status, required int left, required int amount}) =>
     status == 'delivered' && left > 0 && amount >= left;
+
+Future<void> setNotes(Doc request, String notes) =>
+    request.reference.update({'notes': notes.trim(), 'updatedAt': FieldValue.serverTimestamp()});
 
 /// [day] null clears it.
 Future<void> setDeadline(Doc request, DateTime? day) => request.reference

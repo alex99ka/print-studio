@@ -198,6 +198,7 @@ void main() {
     expect(namesFrom('אנה מריה וגל'), ['אנה מריה', 'גל']);
     expect(namesFrom('Dan & Noa'), ['Dan', 'Noa']);
     expect(namesFrom('ורד'), ['ורד']);
+    expect(namesFrom(['דנה', 'ורד'].join(' & ')), ['דנה', 'ורד']);
   });
 
   test('spin sheet: one long row of turns, or Gift Factory views a row per height', () {

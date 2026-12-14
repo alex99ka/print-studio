@@ -29,22 +29,32 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
   late Doc? _customer = widget.customer;
   late DateTime? _deadline = widget.deadline;
   bool _busy = false;
+  String _mic = 'general';
+  final _names = [TextEditingController(), TextEditingController()];
 
   @override
   void dispose() {
     _title.dispose();
     _qty.dispose();
     _notes.dispose();
+    for (final n in _names) {
+      n.dispose();
+    }
     super.dispose();
   }
 
   int? get _quantity => int.tryParse(_qty.text.trim());
-  bool get _valid => _customer != null && _title.text.trim().isNotEmpty && (_quantity ?? 0) >= 1;
+  /// A microphone flag is what every customer but a gift one orders (older customers have no kind).
+  bool get _isMic => _customer != null && _customer!.data()?['kind'] != 'gift';
+  bool get _interview => _isMic && _mic == 'interview';
+  // "&" so namesFrom (studio.dart) splits it back into the same names for the Flag Maker.
+  String get _name => _interview ? [for (final n in _names) n.text.trim()].where((n) => n.isNotEmpty).join(' & ') : _title.text.trim();
+  bool get _valid => _customer != null && _name.isNotEmpty && (_quantity ?? 0) >= 1;
 
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      final id = await addRequest(customer: _customer!, title: _title.text, qty: _quantity!, notes: _notes.text, deadline: _deadline, gift: widget.gift, design: widget.design);
+      final id = await addRequest(customer: _customer!, title: _name, mic: _isMic ? _mic : null, qty: _quantity!, notes: _notes.text, deadline: _deadline, gift: widget.gift, design: widget.design);
       if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {
@@ -56,6 +66,8 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        // With the phone's keyboard open the fields scroll instead of running under the buttons.
+        scrollable: true,
         title: const Text('בקשה חדשה'),
         content: SizedBox(
           width: 420,
@@ -77,12 +89,41 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
                   onChanged: (id) => setState(() => _customer = customers.firstWhere((c) => c.id == id)),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _title,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'שם הבקשה', helperText: 'למשל השמות על הדגל: אלכס ❤ אביטל'),
-                  onChanged: (_) => setState(() {}),
-                ),
+                if (_isMic) ...[
+                  SegmentedButton<String>(
+                    segments: [for (final k in micKinds.entries) ButtonSegment(value: k.key, label: Text(k.value))],
+                    selected: {_mic},
+                    onSelectionChanged: (s) => setState(() => _mic = s.first),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_interview) ...[
+                  for (final (i, n) in _names.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                      child: TextField(
+                        controller: n,
+                        decoration: InputDecoration(labelText: 'שם ${i + 1}', hintText: 'השם על הדגל'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('עוד שם'),
+                      onPressed: () => setState(() => _names.add(TextEditingController())),
+                    ),
+                  ),
+                ] else
+                  TextField(
+                    controller: _title,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                        labelText: _isMic ? 'שם הפרויקט' : 'שם הבקשה',
+                        helperText: _isMic ? null : 'למשל השמות על הדגל: אלכס ❤ אביטל'),
+                    onChanged: (_) => setState(() {}),
+                  ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _qty,
@@ -178,6 +219,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
         title: Text(widget.customer == null ? 'לקוח חדש' : 'פרטי לקוח'),
         content: SizedBox(
           width: 420,
