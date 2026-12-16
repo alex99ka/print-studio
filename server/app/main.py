@@ -28,6 +28,7 @@ async def lifespan(_: FastAPI):
             # shortcut: a Pi restarted after 09:00 skips that morning's reminders; the app's list shows them anyway.
             asyncio.create_task(jobs.every_day(jobs.deadline_reminders, 9, "תזכורות תאריך יעד")),
             asyncio.create_task(jobs.every_day(billing.daily, 9, "דרישות תשלום")),
+            asyncio.create_task(asyncio.to_thread(studio.backfill_latest_version_ids)),
         ]
     yield
     for t in tasks:

@@ -153,6 +153,36 @@ def test_flagmaker_uploads_numbered_versions(client, db):
     assert r.json() == {"first": "אלכס"}
 
 
+def test_flagmaker_list_gives_the_latest_version_id(client, db):
+    """The phone Flag Maker reopens the newest version, but only one with a recipe."""
+    key = paired(client)
+    db.document("requests/r2").set({"customerId": "c2", "title": "empty", "qty": 1, "status": "draft", "latestVersion": 0})
+    ids = lambda: {r["id"]: r["latestVersionId"] for r in client.get("/fm/requests", headers=key).json()}
+    assert ids() == {"r1": None, "r2": None}  # no versions
+    v1 = client.post("/fm/requests/r1/versions", headers=key, files=files()).json()
+    assert ids()["r1"] == v1["id"]
+    no_recipe = files()
+    del no_recipe["recipe"]
+    client.post("/studio/requests/r1/versions", files=no_recipe)
+    assert ids()["r1"] is None and db.document("requests/r1").get().to_dict()["latestVersion"] == 2
+
+
+def test_backfill_latest_version_ids(client, db):
+    key = paired(client)
+    v1 = client.post("/fm/requests/r1/versions", headers=key, files=files()).json()
+    no_recipe = files()
+    del no_recipe["recipe"]
+    db.document("requests/r2").set({"customerId": "c2", "title": "b", "qty": 1, "status": "draft", "latestVersion": 0})
+    db.document("requests/r3").set({"customerId": "c2", "title": "c", "qty": 1, "status": "draft", "latestVersion": 0})
+    client.post("/studio/requests/r3/versions", files=no_recipe)
+    for rid in ("r1", "r2", "r3"):  # as they were before the field existed
+        db.document(f"requests/{rid}").update({"latestVersionId": gfirestore.DELETE_FIELD})
+    assert studio.backfill_latest_version_ids() == 3
+    got = {rid: db.document(f"requests/{rid}").get().to_dict()["latestVersionId"] for rid in ("r1", "r2", "r3")}
+    assert got == {"r1": v1["id"], "r2": None, "r3": None}
+    assert studio.backfill_latest_version_ids() == 0  # once only
+
+
 def test_upload_checks_the_files(client, tmp_path):
     bad = client.post("/studio/requests/r1/versions", files=files(preview=("p.png", b"<html>", "image/png")))
     assert bad.status_code == 422

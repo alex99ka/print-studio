@@ -90,6 +90,12 @@ the older ones. Added in 0.5.0, all optional for the Flag Maker:
   what failed) and `todo` (≤ 500, what to do) → Alex's Telegram as `🐞 <code> Flag Maker <version>: <title>. <message>.
   To do: <todo>.` (root `ERRORS.md`), at most 10 an hour (429), same as Gift Factory's (`server/GIFT_FACTORY.md` › C-0 additions).
 
+Added 16.12.2026 (server only, for the phone Flag Maker `flag-maker-mobile`):
+
+- **latestVersionId**: each item of `GET /fm/requests` also has `latestVersionId`, the id of the request's newest
+  version when it has a recipe (made by Flag Maker on the PC or the phone), else `null`; open it with
+  `GET /fm/versions/{id}/recipe`. Stored on the request by every upload; requests from before are filled at server start.
+
 Added in 0.5.5 (C-6, for the flag-creation skill F-7):
 
 - **Logo photos**: `GET /fm/logos` → every customer with logo photos, also those with no request yet, newest

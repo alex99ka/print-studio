@@ -246,7 +246,9 @@ def create_version(rid: str, up: Upload, source: str) -> dict:
             **({"estimate": up.estimate} if up.estimate else {}),
         })
         # The newest estimate is the request's too: the printer schedule counts its printMinutes (C-2).
-        t.update(req, {"latestVersion": n, "updatedAt": firestore.SERVER_TIMESTAMP, **({"estimate": up.estimate} if up.estimate else {})})
+        # latestVersionId: what the phone Flag Maker opens; only a version with a recipe can be reopened.
+        t.update(req, {"latestVersion": n, "latestVersionId": ref.id if "recipe.json" in names else None,
+                       "updatedAt": firestore.SERVER_TIMESTAMP, **({"estimate": up.estimate} if up.estimate else {})})
         return n
 
     try:
@@ -351,10 +353,31 @@ def open_requests(_: FlagMaker) -> list[dict]:
     docs = firebase.db().collection("requests").where(filter=FieldFilter("status", "in", list(OPEN))).stream()
     out = [
         {"id": d.id, "title": r.get("title", ""), "customer": r.get("customerName", ""),
-         "qty": r.get("qty", 1), "latestVersion": r.get("latestVersion", 0), "updated": _iso(r.get("updatedAt"))}
+         "qty": r.get("qty", 1), "latestVersion": r.get("latestVersion", 0),
+         "latestVersionId": r.get("latestVersionId"), "updated": _iso(r.get("updatedAt"))}
         for d in docs if (r := d.to_dict() or {})
     ]
     return sorted(out, key=lambda r: r["updated"] or "", reverse=True)
+
+
+def backfill_latest_version_ids() -> int:
+    """Once per start: requests from before latestVersionId get it from their newest version.
+    Skips the ones that have the field, so it is cheap after the first run."""
+    db = firebase.db()
+    done = 0
+    for d in db.collection("requests").stream():
+        r = d.to_dict() or {}
+        if "latestVersionId" in r:
+            continue
+        vid = None
+        if n := int(r.get("latestVersion") or 0):
+            vs = db.collection("versions").where(filter=FieldFilter("requestId", "==", d.id)) \
+                .where(filter=FieldFilter("n", "==", n)).limit(1).get()
+            if vs and "recipe.json" in (vs[0].to_dict() or {}).get("files", []):
+                vid = vs[0].id
+        d.reference.update({"latestVersionId": vid})
+        done += 1
+    return done
 
 
 @router.post("/fm/requests/{rid}/versions")
