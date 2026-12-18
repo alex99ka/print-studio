@@ -360,6 +360,19 @@ def open_requests(_: FlagMaker) -> list[dict]:
     return sorted(out, key=lambda r: r["updated"] or "", reverse=True)
 
 
+@router.get("/fm/requests/{rid}/versions")
+def fm_versions(rid: str, _: FlagMaker) -> list[dict]:
+    """For the phone Flag Maker: a request's versions, newest first; one with a recipe can be reopened."""
+    db = firebase.db()
+    if not rid.isalnum() or not db.document(f"requests/{rid}").get().exists:
+        raise HTTPException(404, "No such request")
+    docs = db.collection("versions").where(filter=FieldFilter("requestId", "==", rid)).stream()
+    out = [{"id": d.id, "n": v.get("n", 0), "state": v.get("state", ""), "note": v.get("note", ""),
+            "source": v.get("source", ""), "createdAt": _iso(v.get("createdAt")),
+            "hasRecipe": "recipe.json" in v.get("files", [])} for d in docs if (v := d.to_dict() or {})]
+    return sorted(out, key=lambda v: v["n"], reverse=True)
+
+
 def backfill_latest_version_ids() -> int:
     """Once per start: requests from before latestVersionId get it from their newest version.
     Skips the ones that have the field, so it is cheap after the first run."""

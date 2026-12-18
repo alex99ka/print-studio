@@ -167,6 +167,21 @@ def test_flagmaker_list_gives_the_latest_version_id(client, db):
     assert ids()["r1"] is None and db.document("requests/r1").get().to_dict()["latestVersion"] == 2
 
 
+def test_flagmaker_lists_a_requests_versions(client, db):
+    key = paired(client)
+    assert client.get("/fm/requests/r1/versions", headers=key).json() == []
+    v1 = client.post("/fm/requests/r1/versions", headers=key, files=files()).json()
+    no_recipe = files()
+    del no_recipe["recipe"]
+    client.post("/studio/requests/r1/versions", files=no_recipe)
+    got = client.get("/fm/requests/r1/versions", headers=key).json()
+    assert [(v["n"], v["hasRecipe"]) for v in got] == [(2, False), (1, True)]
+    assert got[1]["id"] == v1["id"] and got[1]["state"] == "draft" and got[1]["createdAt"]
+    assert set(got[0]) == {"id", "n", "state", "note", "source", "createdAt", "hasRecipe"}
+    assert client.get("/fm/requests/nope/versions", headers=key).status_code == 404
+    assert client.get("/fm/requests/r1/versions").status_code in (401, 403)
+
+
 def test_backfill_latest_version_ids(client, db):
     key = paired(client)
     v1 = client.post("/fm/requests/r1/versions", headers=key, files=files()).json()

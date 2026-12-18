@@ -95,6 +95,9 @@ Added 16.12.2026 (server only, for the phone Flag Maker `flag-maker-mobile`):
 - **latestVersionId**: each item of `GET /fm/requests` also has `latestVersionId`, the id of the request's newest
   version when it has a recipe (made by Flag Maker on the PC or the phone), else `null`; open it with
   `GET /fm/versions/{id}/recipe`. Stored on the request by every upload; requests from before are filled at server start.
+- **Versions of a request** (18.12): `GET /fm/requests/{rid}/versions` (Flag Maker key) lists every version, newest
+  first: `id`, `n`, `state` (`draft`/`published`/`approved`/...), `note`, `source`, `createdAt` (ISO UTC), `hasRecipe`
+  (only those open with `GET /fm/versions/{id}/recipe`). 404 for an unknown request.
 
 Added in 0.5.5 (C-6, for the flag-creation skill F-7):
 
