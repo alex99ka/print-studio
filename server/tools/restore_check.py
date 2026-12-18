@@ -1,6 +1,6 @@
 """Monthly restore check (C-7): proves the Drive backup can be read back. Run on the PC:
 
-    ssh -i ~/.ssh/pi5 alex99ka@pi5-home-server "cat ~/docker/print-studio/.env" | server/.venv/Scripts/python server/tools/restore_check.py
+    ssh -i ~/.ssh/pi5 alex@192.168.1.227 "cat ~/docker/print-studio/.env" | server/.venv/Scripts/python server/tools/restore_check.py
 
 It reads the Pi's .env from stdin (only DRIVE_* and APP_NAME are used; nothing is printed or kept), downloads the
 newest backup JSON, the newest logo-photos zip and the newest Gift Factory zip into a folder in %TEMP%, opens each,

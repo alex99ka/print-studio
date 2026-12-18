@@ -121,3 +121,6 @@ shows on the portal (and takes a guest list) only after a version is published.
 - ✅ (0.7.8) Reopening an approved request, Alex only ("פתח מחדש", or a step before אושר on the step bar: back to
   ממתין לאישור, the approval kept in `approvals`, the client approves again; not once paid). (Search shipped in 0.1.7.)
 - Decided 25.11: the Vercel plan and the .co.il domain wait (decide before advertising the site).
+- G-2 (18.12): homelab check passed (container `unless-stopped`, no errors since 11.12, Funnel resolves in public DNS,
+  app read + write seen in the log, nightly Drive backup 18.12). Not checked: whether `/opt/homelab`'s 02:30 backup
+  includes `~/docker/print-studio/data` (that folder needs sudo; ask root or Alex).
